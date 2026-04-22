@@ -9,25 +9,34 @@ set(IMGUI_STATIC "no" CACHE STRING "Build cimgui as static" FORCE)
 add_subdirectory(cimgui)
 
 # Phase 2: Build cimguizmo shared library
-# ImGuizmo.cpp calls ImGui C++ functions directly, so imgui sources must be
-# compiled into cimguizmo alongside ImGuizmo to resolve those symbols.
-set(CIMGUIZMO_STATIC "no" CACHE STRING "Build as a static library")
+#
+# On Windows: ImGui C++ symbols are not exported from cimgui.dll (only CIMGUI_API
+# C wrappers are exported). The GImGui global variable in particular cannot be
+# reliably exported across DLL boundaries. Solution: compile imgui sources directly
+# into cimguizmo (same pattern used by Alco's NativeBuild).
+#
+# On Linux/macOS/Android: All symbols are exported by default from shared libraries,
+# so cimguizmo can simply link against cimgui. This keeps cimguizmo binaries small.
 
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/cimgui/imgui/imgui_tables.cpp)
-    set(TABLES_SOURCE "cimgui/imgui/imgui_tables.cpp")
-else()
-    set(TABLES_SOURCE "")
-endif()
+set(CIMGUIZMO_STATIC "no" CACHE STRING "Build as a static library")
 
 file(GLOB CIMGUIZMO_SOURCES
     cimguizmo.cpp
     ImGuizmo/ImGuizmo.cpp
-    cimgui/imgui/imgui.cpp
-    cimgui/imgui/imgui_draw.cpp
-    cimgui/imgui/imgui_demo.cpp
-    cimgui/imgui/imgui_widgets.cpp
-    ${TABLES_SOURCE}
 )
+
+if(WIN32)
+    # Embed imgui sources to resolve ImGui C++ symbols (including GImGui)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/cimgui/imgui/imgui_tables.cpp)
+        list(APPEND CIMGUIZMO_SOURCES cimgui/imgui/imgui_tables.cpp)
+    endif()
+    list(APPEND CIMGUIZMO_SOURCES
+        cimgui/imgui/imgui.cpp
+        cimgui/imgui/imgui_draw.cpp
+        cimgui/imgui/imgui_demo.cpp
+        cimgui/imgui/imgui_widgets.cpp
+    )
+endif()
 
 if(CIMGUIZMO_STATIC)
     add_library(cimguizmo STATIC ${CIMGUIZMO_SOURCES})
@@ -54,7 +63,12 @@ target_include_directories(cimguizmo PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/cimgui/imgui
 )
 
-target_link_libraries(cimguizmo ${CIMGUIZMO_LIBRARIES})
+# Link: Windows embeds imgui so only needs system libs; others link against cimgui
+if(WIN32)
+    target_link_libraries(cimguizmo ${CIMGUIZMO_LIBRARIES})
+else()
+    target_link_libraries(cimguizmo cimgui)
+endif()
 
 set_target_properties(cimguizmo PROPERTIES PREFIX "")
 
