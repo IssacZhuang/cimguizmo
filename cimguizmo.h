@@ -5,6 +5,8 @@
 
 #include "cimgui.h"
 
+typedef ImVec2 ImVec2_c;
+
 #ifdef CIMGUI_DEFINE_ENUMS_AND_STRUCTS
 
 typedef struct ImGuiWindow ImGuiWindow;
